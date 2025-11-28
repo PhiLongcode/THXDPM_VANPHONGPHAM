@@ -1,0 +1,284 @@
+@startuml ADD_TO_CART_CLEAN_ARCHITECTURE
+
+left to right direction
+skinparam packageStyle rectangle
+skinparam linetype ortho
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam roundcorner 0
+skinparam defaultFontSize 12
+skinparam classFontSize 12
+skinparam packageFontSize 14
+
+title Use Case: ADD TO CART - Clean Architecture
+
+' ============================================
+' INTERFACES LAYER (Bên trái)
+' ============================================
+rectangle "Interfaces Layer" #E1F5FF {
+    class AddToCartController {
+        - useCase: AddItemToCartUseCase
+        --
+        + AddToCartController(useCase: AddItemToCartUseCase)
+        + addToCart(request: AddItemRequest, userId: String): ResponseEntity<?>
+    }
+    
+    class AddItemRequest <<record>> {
+        + productId: String
+        + quantity: int
+    }
+}
+
+' ============================================
+' APPLICATION LAYER
+' ============================================
+rectangle "Application Layer" #FFF4E1 {
+    interface AddItemToCartUseCase {
+        + execute(request: AddItemToCartRequest): Result<AddItemToCartResponse>
+    }
+    
+    class AddItemToCartService {
+        - cartRepository: CartRepository
+        - inventoryGateway: InventoryGateway
+        --
+        + AddItemToCartService(cartRepository, inventoryGateway)
+        + execute(request: AddItemToCartRequest): Result<AddItemToCartResponse>
+        - persistAndMap(cart: Cart): Result<AddItemToCartResponse>
+    }
+    
+    interface CartRepository {
+        + findById(cartId: CartId): Optional<Cart>
+        + findByUserId(userId: UserId): Optional<Cart>
+        + save(cart: Cart): Cart
+    }
+    
+    interface InventoryGateway {
+        + fetch(productId: ProductId): Optional<InventorySnapshot>
+    }
+    
+    class AddItemToCartRequest {
+        + userId: String
+        + productId: String
+        + quantity: int
+        --
+        + AddItemToCartRequest(userId, productId, quantity)
+    }
+    
+    class AddItemToCartResponse {
+        + cartId: String
+        + userId: String
+        + total: String
+        + itemCount: String
+        + items: List<CartLine>
+        --
+        + AddItemToCartResponse(...)
+        + {static} from(cart: Cart): AddItemToCartResponse
+    }
+}
+
+' ============================================
+' DOMAIN LAYER (Giữa)
+' ============================================
+rectangle "Domain Layer" #E8F5E9 {
+    class Result<T> {
+        - success: boolean
+        - payload: T
+        - errorMessage: String
+        --
+        + {static} ok(payload: T): Result<T>
+        + {static} fail(errorMessage: String): Result<T>
+        + isSuccess(): boolean
+        + payload(): Optional<T>
+        + errorMessage(): Optional<String>
+    }
+    
+    class Cart {
+        - id: CartId
+        - userId: UserId
+        - items: Map<ProductId, CartItem>
+        - domainEvents: List<DomainEvent>
+        --
+        + {static} create(userId: UserId): Cart
+        + id(): CartId
+        + userId(): UserId
+        + items(): Collection<CartItem>
+        + addItem(snapshot: InventorySnapshot, quantity: Quantity): CartItem
+        + total(): Money
+        + subtotal(): Money
+        + totalTax(): Money
+        + findItem(productId: ProductId): Optional<CartItem>
+        + pullEvents(): List<DomainEvent>
+    }
+    
+    class CartItem {
+        - productId: ProductId
+        - quantity: Quantity
+        - unitPrice: Money
+        - taxRate: TaxRate
+        --
+        + {static} create(...): CartItem
+        + productId(): ProductId
+        + quantity(): Quantity
+        + unitPrice(): Money
+        + taxRate(): TaxRate
+        + lineSubtotal(): Money
+        + lineTax(): Money
+        + lineTotal(): Money
+        + increaseQuantity(increment: Quantity): void
+    }
+    
+    class ProductId {
+        + {static} of(value: String): ProductId
+        + value(): String
+    }
+    
+    class Quantity {
+        + {static} of(value: int): Quantity
+        + value(): int
+        + add(other: Quantity): Quantity
+    }
+    
+    class UserId {
+        + {static} of(value: String): UserId
+        + value(): String
+    }
+    
+    class CartId {
+        + {static} newId(): CartId
+        + {static} of(value: String): CartId
+        + value(): String
+    }
+    
+    class Money {
+        + {static} ZERO: Money
+        + {static} of(value: BigDecimal): Money
+        + asBigDecimal(): BigDecimal
+        + add(other: Money): Money
+        + multiply(factor: int): Money
+    }
+    
+    class InventorySnapshot {
+        - productId: ProductId
+        - availableQuantity: int
+        - unitPrice: Money
+        - productName: String
+        - taxRate: TaxRate
+        --
+        + productId(): ProductId
+        + availableQuantity(): int
+        + unitPrice(): Money
+        + productName(): String
+        + isOutOfStock(): boolean
+        + canFulfill(requestedQuantity: int): boolean
+        + taxRate(): TaxRate
+    }
+    
+    class TaxRate {
+        + {static} ZERO: TaxRate
+        + calculateTax(amount: Money): Money
+        + applyTo(amount: Money): Money
+    }
+    
+    class DomainException {
+        + message: String
+    }
+}
+
+' ============================================
+' INFRASTRUCTURE LAYER (Bên phải)
+' ============================================
+rectangle "Infrastructure Layer" #FCE4EC {
+    class InMemoryCartRepository {
+        - cartsByUser: Map<String, Cart>
+        - cartsById: Map<String, Cart>
+        --
+        + findById(cartId: CartId): Optional<Cart>
+        + findByUserId(userId: UserId): Optional<Cart>
+        + save(cart: Cart): Cart
+    }
+    
+    class InMemoryInventoryGateway {
+        - inventory: Map<String, InventorySnapshot>
+        --
+        + InMemoryInventoryGateway()
+        + fetch(productId: ProductId): Optional<InventorySnapshot>
+        + upsert(productId: String, available: int, price: BigDecimal): void
+    }
+}
+
+' ============================================
+' DEPENDENCIES - Interfaces Layer
+' ============================================
+AddToCartController --> AddItemToCartUseCase : uses
+AddToCartController ..> AddItemRequest : uses
+AddToCartController ..> AddItemToCartRequest : creates
+AddToCartController ..> AddItemToCartResponse : uses
+AddToCartController ..> Result : uses
+
+' ============================================
+' DEPENDENCIES - Application Layer
+' ============================================
+AddItemToCartService ..|> AddItemToCartUseCase : implements
+AddItemToCartService --> CartRepository : depends on
+AddItemToCartService --> InventoryGateway : depends on
+AddItemToCartService ..> AddItemToCartRequest : uses
+AddItemToCartService ..> AddItemToCartResponse : creates
+AddItemToCartService --> Cart : uses
+AddItemToCartService --> Result : returns
+AddItemToCartService ..> ProductId : creates
+AddItemToCartService ..> Quantity : creates
+AddItemToCartService ..> UserId : creates
+AddItemToCartService ..> DomainException : catches
+
+AddItemToCartResponse ..> Cart : from()
+AddItemToCartResponse ..> CartItem : uses
+
+' ============================================
+' DEPENDENCIES - Domain Layer
+' ============================================
+Cart --> CartId : has
+Cart --> UserId : has
+Cart --> CartItem : contains
+Cart --> InventorySnapshot : uses
+Cart --> Quantity : uses
+Cart --> Money : returns
+Cart --> DomainException : throws
+
+CartItem --> ProductId : has
+CartItem --> Quantity : has
+CartItem --> Money : has
+CartItem --> TaxRate : has
+CartItem --> Money : returns
+
+InventorySnapshot --> ProductId : has
+InventorySnapshot --> Money : has
+InventorySnapshot --> TaxRate : has
+
+' ============================================
+' DEPENDENCIES - Infrastructure Layer
+' ============================================
+InMemoryCartRepository ..|> CartRepository : implements
+InMemoryCartRepository --> Cart : uses
+InMemoryCartRepository ..> CartId : uses
+InMemoryCartRepository ..> UserId : uses
+
+InMemoryInventoryGateway ..|> InventoryGateway : implements
+InMemoryInventoryGateway --> InventorySnapshot : uses
+InMemoryInventoryGateway ..> ProductId : uses
+InMemoryInventoryGateway ..> Money : uses
+
+' ============================================
+' DATA FLOW (Red arrows)
+' ============================================
+AddItemRequest -[#red]-> AddItemToCartUseCase : InputData
+AddItemToCartResponse -[#red]-> Result : OutputData
+
+' ============================================
+' SPACING - Tách các elements ra xa nhau
+' ============================================
+AddToCartController -[hidden]right- AddItemToCartUseCase
+AddItemToCartUseCase -[hidden]right- Cart
+Cart -[hidden]right- InMemoryCartRepository
+
+@enduml

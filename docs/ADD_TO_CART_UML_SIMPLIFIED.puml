@@ -1,0 +1,97 @@
+@startuml ADD_TO_CART_SIMPLIFIED
+
+!define INTERFACE_COLOR #E1F5FF
+!define APPLICATION_COLOR #FFF4E1
+!define DOMAIN_COLOR #E8F5E9
+!define INFRASTRUCTURE_COLOR #FCE4EC
+
+title Use Case: ADD TO CART - Simplified Component Diagram
+
+' ============================================
+' COMPONENT LEVEL DIAGRAM
+' ============================================
+
+package "Interfaces Layer" as Interfaces INTERFACE_COLOR {
+    component [REST Controller] as Controller
+}
+
+package "Application Layer" as Application APPLICATION_COLOR {
+    component [Use Case] as UseCase
+    component [Service] as Service
+    component [Ports] as Ports
+    component [DTOs] as DTOs
+}
+
+package "Domain Layer" as Domain DOMAIN_COLOR {
+    component [Entities] as Entities
+    component [Value Objects] as ValueObjects
+    component [Result] as Result
+    component [Exceptions] as Exceptions
+}
+
+package "Infrastructure Layer" as Infrastructure INFRASTRUCTURE_COLOR {
+    component [Repository Impl] as RepoImpl
+    component [Gateway Impl] as GatewayImpl
+}
+
+' ============================================
+' DEPENDENCIES
+' ============================================
+Controller --> UseCase : uses
+UseCase --> Service : implements
+Service --> Ports : depends on
+Service --> Entities : uses
+Service --> ValueObjects : uses
+Service --> Result : returns
+Service --> DTOs : creates
+Service --> Exceptions : handles
+
+Entities --> ValueObjects : uses
+Entities --> Exceptions : throws
+Entities --> Result : returns
+
+RepoImpl ..|> Ports : implements
+GatewayImpl ..|> Ports : implements
+RepoImpl --> Entities : uses
+GatewayImpl --> ValueObjects : uses
+
+DTOs --> Entities : maps from/to
+
+' ============================================
+' DETAILED CLASSES (Optional - uncomment to see)
+' ============================================
+' note right of Controller
+'   AddToCartController
+' end note
+
+' note right of UseCase
+'   AddItemToCartUseCase (interface)
+'   AddItemToCartService (implementation)
+' end note
+
+' note right of Ports
+'   CartRepository (interface)
+'   InventoryGateway (interface)
+' end note
+
+' note right of Entities
+'   Cart
+'   CartItem
+' end note
+
+' note right of ValueObjects
+'   CartId, UserId, ProductId
+'   Quantity, Money, TaxRate
+'   InventorySnapshot
+' end note
+
+' note right of RepoImpl
+'   InMemoryCartRepository
+' end note
+
+' note right of GatewayImpl
+'   InMemoryInventoryGateway
+' end note
+
+@enduml
+

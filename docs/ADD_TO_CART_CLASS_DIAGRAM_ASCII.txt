@@ -1,0 +1,537 @@
+================================================================================
+                    UML CLASS DIAGRAM - ADD TO CART USE CASE
+                          Hexagonal Architecture
+================================================================================
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                          PRESENTATION LAYER                                  │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+    ┌───────────────────────────────────┐
+    │  «RestController»                 │
+    │  AddToCartController              │
+    ├───────────────────────────────────┤
+    │  - useCase: AddItemToCartUseCase  │
+    ├───────────────────────────────────┤
+    │  + addToCart(request, userId)     │
+    │    : ResponseEntity<?>            │
+    └─────────────┬─────────────────────┘
+                  │ uses
+                  ▼
+         ┌────────────────────┐
+         │  «Record»          │
+         │  AddItemRequest    │
+         ├────────────────────┤
+         │  + productId: String
+         │  + quantity: String │
+         └────────────────────┘
+
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                          APPLICATION LAYER                                   │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                        USE CASES (Ports In)                             │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+         ┌──────────────────────────────────────────┐
+         │  «interface»                             │
+         │  AddItemToCartUseCase                    │
+         ├──────────────────────────────────────────┤
+         │  + execute(request)                      │
+         │    : Result<AddItemToCartResponse>       │
+         └────────────────▲─────────────────────────┘
+                          │ implements
+                          │
+         ┌────────────────┴─────────────────────────┐
+         │  AddItemToCartService                    │
+         ├──────────────────────────────────────────┤
+         │  - cartRepository: CartRepository        │
+         │  - inventoryGateway: InventoryGateway    │
+         ├──────────────────────────────────────────┤
+         │  + execute(request)                      │
+         │    : Result<AddItemToCartResponse>       │
+         │  - persistAndMap(cart)                   │
+         │    : Result<AddItemToCartResponse>       │
+         └──────────┬───────────────┬───────────────┘
+                    │               │
+                    │ uses          │ uses
+                    ▼               ▼
+
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                     OUTPUT PORTS (Interfaces)                           │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+    ┌──────────────────────────────┐          ┌───────────────────────────────┐
+    │  «interface»                 │          │  «interface»                  │
+    │  CartRepository              │          │  InventoryGateway             │
+    ├──────────────────────────────┤          ├───────────────────────────────┤
+    │  + findById(cartId)          │          │  + fetch(productId)           │
+    │    : Optional<Cart>          │          │    : Optional<InventorySnapshot>
+    │  + findByUserId(userId)      │          └───────────────────────────────┘
+    │    : Optional<Cart>          │
+    │  + save(cart): Cart          │
+    └──────────────────────────────┘
+
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                            DTOs                                         │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+    ┌───────────────────────────┐        ┌────────────────────────────────┐
+    │  AddItemToCartRequest     │        │  AddItemToCartResponse         │
+    ├───────────────────────────┤        ├────────────────────────────────┤
+    │  + userId: String         │        │  + cartId: String              │
+    │  + productId: String      │        │  + userId: String              │
+    │  + quantity: String       │        │  + total: String               │
+    └───────────────────────────┘        │  + itemCount: int              │
+                                         │  + items: List<CartItemDTO>    │
+                                         ├────────────────────────────────┤
+                                         │  + from(cart): static          │
+                                         └────────────────────────────────┘
+
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                       DOMAIN LAYER (CORE BUSINESS LOGIC)                     │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                    AGGREGATES & ENTITIES                                │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+    ┌──────────────────────────────────────────┐
+    │  «Aggregate Root»                        │
+    │  Cart                                    │
+    ├──────────────────────────────────────────┤
+    │  - id: CartId                            │
+    │  - userId: UserId                        │
+    │  - items: Map<ProductId, CartItem>       │
+    │  - domainEvents: List<DomainEvent>       │
+    ├──────────────────────────────────────────┤
+    │  + create(userId): Cart «static»         │
+    │  + id(): CartId                          │
+    │  + userId(): UserId                      │
+    │  + items(): Collection<CartItem>         │
+    │  + addItem(snapshot, quantity): CartItem │
+    │  + total(): Money                        │
+    │  + subtotal(): Money                     │
+    │  + totalTax(): Money                     │
+    │  + clearDomainEvents(): List<DomainEvent>│
+    │  - registerEvent(productId, qty)         │
+    └────────────┬─────────────────────────────┘
+                 │
+                 │ contains 0..*
+                 ▼
+    ┌──────────────────────────────────────────┐
+    │  «Entity»                                │
+    │  CartItem                                │
+    ├──────────────────────────────────────────┤
+    │  - productId: ProductId                  │
+    │  - quantity: Quantity                    │
+    │  - unitPrice: Money                      │
+    │  - taxRate: TaxRate                      │
+    ├──────────────────────────────────────────┤
+    │  + create(...): CartItem «static»        │
+    │  + productId(): ProductId                │
+    │  + quantity(): Quantity                  │
+    │  + unitPrice(): Money                    │
+    │  + taxRate(): TaxRate                    │
+    │  + lineSubtotal(): Money                 │
+    │  + lineTaxAmount(): Money                │
+    │  + lineTotal(): Money                    │
+    │  + increaseQuantity(quantity)            │
+    └──────────────────────────────────────────┘
+
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                         VALUE OBJECTS                                   │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+                        ┌────────────────────┐
+                        │  «abstract»        │
+                        │  Identifier        │
+                        ├────────────────────┤
+                        │  # value: String   │
+                        ├────────────────────┤
+                        │  + value(): String │
+                        │  + equals(other)   │
+                        │  + hashCode()      │
+                        └──────────┬─────────┘
+                                   │
+                ┌──────────────────┼──────────────────┐
+                │                  │                  │
+                ▼                  ▼                  ▼
+    ┌────────────────┐  ┌────────────────┐  ┌────────────────┐
+    │  CartId        │  │  ProductId     │  │  UserId        │
+    ├────────────────┤  ├────────────────┤  ├────────────────┤
+    │ + newId()      │  │ + of(value)    │  │ + of(value)    │
+    │   «static»     │  │   «static»     │  │   «static»     │
+    │ + of(value)    │  │ + value()      │  │ + value()      │
+    │   «static»     │  └────────────────┘  └────────────────┘
+    │ + value()      │
+    └────────────────┘
+
+
+    ┌─────────────────────────┐          ┌────────────────────────┐
+    │  Money                  │          │  Quantity              │
+    ├─────────────────────────┤          ├────────────────────────┤
+    │  - amount: BigDecimal   │          │  - value: int          │
+    ├─────────────────────────┤          ├────────────────────────┤
+    │  + ZERO: Money «static» │          │  + of(value): Quantity │
+    │  + of(value): Money     │          │    «static»            │
+    │    «static»             │          │  + value(): int        │
+    │  + add(other): Money    │          │  + add(other): Quantity│
+    │  + subtract(other)      │          └────────────────────────┘
+    │  + multiply(factor)     │
+    │  + asBigDecimal()       │
+    │  + compareTo(other)     │
+    └─────────────────────────┘
+
+
+    ┌─────────────────────────┐          ┌──────────────────────────────┐
+    │  TaxRate                │          │  InventorySnapshot           │
+    ├─────────────────────────┤          ├──────────────────────────────┤
+    │  - rate: BigDecimal     │          │  - productId: ProductId      │
+    ├─────────────────────────┤          │  - availableQuantity: int    │
+    │  + ZERO: TaxRate        │          │  - unitPrice: Money          │
+    │    «static»             │          │  - taxRate: TaxRate          │
+    │  + VAT_10_PERCENT       │          │  - productName: String       │
+    │    «static»             │          ├──────────────────────────────┤
+    │  + of(rate): TaxRate    │          │  + productId(): ProductId    │
+    │    «static»             │          │  + availableQuantity(): int  │
+    │  + applyTo(amount)      │          │  + unitPrice(): Money        │
+    │  + calculateTax(amount) │          │  + taxRate(): TaxRate        │
+    │  + rate(): BigDecimal   │          │  + productName(): String     │
+    └─────────────────────────┘          │  + canFulfill(qty): boolean  │
+                                         │  + isOutOfStock(): boolean   │
+                                         └──────────────────────────────┘
+
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                         DOMAIN EVENTS                                   │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+         ┌────────────────────────────────┐
+         │  «interface»                   │
+         │  DomainEvent                   │
+         ├────────────────────────────────┤
+         │  + occurredOn(): Instant       │
+         └──────────────▲─────────────────┘
+                        │ implements
+                        │
+         ┌──────────────┴─────────────────┐
+         │  CartItemAddedEvent            │
+         ├────────────────────────────────┤
+         │  - cartId: CartId              │
+         │  - productId: ProductId        │
+         │  - quantity: int               │
+         │  - occurredOn: Instant         │
+         ├────────────────────────────────┤
+         │  + cartId(): CartId            │
+         │  + productId(): ProductId      │
+         │  + quantity(): int             │
+         │  + occurredOn(): Instant       │
+         └────────────────────────────────┘
+
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                       DOMAIN EXCEPTIONS                                 │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+                    ┌──────────────────────┐
+                    │  «abstract»          │
+                    │  DomainException     │
+                    ├──────────────────────┤
+                    │  # message: String   │
+                    ├──────────────────────┤
+                    │  + getMessage()      │
+                    └──────────┬───────────┘
+                               │ extends
+               ┌───────────────┼───────────────┐
+               │               │               │
+               ▼               ▼               ▼
+    ┌──────────────────┐  ┌─────────────┐  ┌───────────────┐
+    │ OutOfStock       │  │ Insufficient│  │ InvalidCart   │
+    │ Exception        │  │ Inventory   │  │ Exception     │
+    │                  │  │ Exception   │  │               │
+    ├──────────────────┤  ├─────────────┤  ├───────────────┤
+    │ - productId      │  │ - productId │  │ + message     │
+    ├──────────────────┤  │ - available │  └───────────────┘
+    │ + getProductId() │  ├─────────────┤
+    └──────────────────┘  │ + getAvail()│
+                          └─────────────┘
+
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                           SHARED KERNEL                                 │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+         ┌─────────────────────────────────────────┐
+         │  Result<T> «Generic»                    │
+         ├─────────────────────────────────────────┤
+         │  - payload: Optional<T>                 │
+         │  - errorMessage: Optional<String>       │
+         ├─────────────────────────────────────────┤
+         │  + ok(value): Result<T> «static»        │
+         │  + fail(message): Result<T> «static»    │
+         │  + isSuccess(): boolean                 │
+         │  + isFailure(): boolean                 │
+         │  + payload(): Optional<T>               │
+         │  + errorMessage(): Optional<String>     │
+         │  + map(mapper): Result<U>               │
+         │  + flatMap(mapper): Result<U>           │
+         └─────────────────────────────────────────┘
+
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                          INFRASTRUCTURE LAYER                                │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                    REPOSITORY IMPLEMENTATIONS                           │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+         ┌──────────────────────────────┐
+         │  «interface»                 │
+         │  CartRepository              │
+         └──────────────▲───────────────┘
+                        │ implements
+                        │
+         ┌──────────────┴───────────────┐
+         │  InMemoryCartRepository      │
+         ├──────────────────────────────┤
+         │  - cartsByUser:              │
+         │    Map<String, Cart>         │
+         │  - cartsById:                │
+         │    Map<String, Cart>         │
+         ├──────────────────────────────┤
+         │  + findById(cartId)          │
+         │    : Optional<Cart>          │
+         │  + findByUserId(userId)      │
+         │    : Optional<Cart>          │
+         │  + save(cart): Cart          │
+         └──────────────────────────────┘
+
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                     GATEWAY IMPLEMENTATIONS                             │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+         ┌────────────────────────────────┐
+         │  «interface»                   │
+         │  InventoryGateway              │
+         └──────────────▲─────────────────┘
+                        │ implements
+                        │
+         ┌──────────────┴─────────────────┐
+         │  InMemoryInventoryGateway      │
+         ├────────────────────────────────┤
+         │  - inventory:                  │
+         │    Map<String,                 │
+         │        InventorySnapshot>      │
+         ├────────────────────────────────┤
+         │  + fetch(productId)            │
+         │    : Optional<InventorySnapshot>
+         │  + upsert(id, qty, price)      │
+         └────────────────────────────────┘
+
+
+================================================================================
+                              RELATIONSHIPS
+================================================================================
+
+COMPOSITION (strong ownership):
+    Cart ◆──────> CartItem
+    "Cart contains 0 or many CartItem"
+    "CartItem cannot exist without Cart"
+
+ASSOCIATION (uses):
+    AddToCartController ────> AddItemToCartUseCase
+    AddItemToCartService ───> CartRepository
+    AddItemToCartService ───> InventoryGateway
+    Cart ────> CartId
+    Cart ────> UserId
+    CartItem ────> ProductId
+    CartItem ────> Quantity
+    CartItem ────> Money
+    CartItem ────> TaxRate
+
+DEPENDENCY (creates/uses temporarily):
+    AddToCartController ···> AddItemRequest
+    AddToCartController ···> AddItemToCartRequest
+    AddItemToCartService ···> Cart
+    AddItemToCartService ···> ProductId
+    AddItemToCartService ···> Quantity
+    AddItemToCartService ···> UserId
+    Cart ···> InventorySnapshot
+    Cart ···> DomainEvent
+    Cart ···> OutOfStockException
+    Cart ···> InsufficientInventoryException
+
+REALIZATION (implements):
+    AddItemToCartService ··|> AddItemToCartUseCase
+    InMemoryCartRepository ··|> CartRepository
+    InMemoryInventoryGateway ··|> InventoryGateway
+    CartItemAddedEvent ··|> DomainEvent
+
+GENERALIZATION (extends):
+    CartId ──|> Identifier
+    ProductId ──|> Identifier
+    UserId ──|> Identifier
+    OutOfStockException ──|> DomainException
+    InsufficientInventoryException ──|> DomainException
+    InvalidCartException ──|> DomainException
+
+
+================================================================================
+                           DEPENDENCY FLOW
+================================================================================
+
+Presentation Layer
+        │
+        │ depends on
+        ▼
+Application Layer (Use Cases)
+        │
+        │ depends on
+        ▼
+Domain Layer (Core Business Logic)
+        ▲
+        │ implements interfaces of
+        │
+Infrastructure Layer
+
+
+RULE: Dependencies point INWARD
+      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      • Presentation depends on Application
+      • Application depends on Domain
+      • Infrastructure depends on Application interfaces
+      • Domain depends on NOTHING (pure Java)
+
+
+================================================================================
+                          KEY DESIGN PATTERNS
+================================================================================
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ 1. HEXAGONAL ARCHITECTURE (Ports & Adapters)                              │
+├────────────────────────────────────────────────────────────────────────────┤
+│  Ports (Interfaces):                                                       │
+│    • Input Ports: AddItemToCartUseCase                                    │
+│    • Output Ports: CartRepository, InventoryGateway                       │
+│                                                                            │
+│  Adapters (Implementations):                                              │
+│    • Input Adapter: AddToCartController (REST)                            │
+│    • Output Adapters: InMemoryCartRepository, InMemoryInventoryGateway    │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ 2. AGGREGATE PATTERN (DDD)                                                │
+├────────────────────────────────────────────────────────────────────────────┤
+│  • Cart is Aggregate Root                                                 │
+│  • CartItem is entity inside aggregate                                    │
+│  • All access to CartItem goes through Cart                               │
+│  • Cart enforces invariants and consistency                               │
+│  • Aggregate boundary = transaction boundary                              │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ 3. VALUE OBJECT PATTERN (DDD)                                             │
+├────────────────────────────────────────────────────────────────────────────┤
+│  Examples: Money, Quantity, ProductId, UserId, TaxRate                    │
+│                                                                            │
+│  Characteristics:                                                          │
+│    • Immutable (no setters)                                               │
+│    • Equality by value (not identity)                                     │
+│    • Self-validating (validation in constructor)                          │
+│    • Rich behavior (methods like add, multiply)                           │
+│    • No identity (no ID field)                                            │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ 4. REPOSITORY PATTERN                                                     │
+├────────────────────────────────────────────────────────────────────────────┤
+│  • CartRepository interface in Application                                │
+│  • InMemoryCartRepository implementation in Infrastructure                │
+│  • Abstracts data access from domain                                      │
+│  • Returns domain entities (Cart)                                         │
+│  • Can easily swap implementations (InMemory → JPA → MongoDB)             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ 5. GATEWAY PATTERN                                                        │
+├────────────────────────────────────────────────────────────────────────────┤
+│  • InventoryGateway interface in Application                              │
+│  • InMemoryInventoryGateway implementation in Infrastructure              │
+│  • Abstracts external service calls                                       │
+│  • Provides domain-friendly data (InventorySnapshot)                      │
+│  • Can swap implementations (Mock → REST → gRPC → Kafka)                  │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ 6. RESULT PATTERN (Railway-Oriented Programming)                          │
+├────────────────────────────────────────────────────────────────────────────┤
+│  • Result<T> encapsulates success or failure                              │
+│  • Avoids exceptions for control flow                                     │
+│  • Composable with map/flatMap                                            │
+│  • Explicit error handling                                                │
+│  • Type-safe                                                              │
+│                                                                            │
+│  Usage: Result.ok(value) or Result.fail("error message")                  │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ 7. DOMAIN EVENTS PATTERN                                                  │
+├────────────────────────────────────────────────────────────────────────────┤
+│  • CartItemAddedEvent generated when item added                           │
+│  • Decouples side effects from main logic                                 │
+│  • Enables eventual consistency                                           │
+│  • Useful for audit trail, notifications, etc.                            │
+│  • Events stored in aggregate, published after persistence                │
+└────────────────────────────────────────────────────────────────────────────┘
+
+
+================================================================================
+                         BUSINESS RULES LOCATION
+================================================================================
+
+All business rules are implemented in DOMAIN LAYER:
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ Cart.addItem() method enforces:                                           │
+├────────────────────────────────────────────────────────────────────────────┤
+│  ✓ Inventory must be available before adding                             │
+│  ✓ Throw OutOfStockException if availableQuantity == 0                   │
+│  ✓ Throw InsufficientInventoryException if requested > available         │
+│  ✓ When updating existing item, validate total quantity                  │
+│  ✓ Capture price and tax rate as snapshot                                │
+│  ✓ Generate CartItemAddedEvent                                            │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ CartItem methods calculate:                                               │
+├────────────────────────────────────────────────────────────────────────────┤
+│  • lineSubtotal() = unitPrice × quantity                                  │
+│  • lineTaxAmount() = subtotal × taxRate                                   │
+│  • lineTotal() = subtotal + tax                                           │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ Value Objects validate on creation:                                       │
+├────────────────────────────────────────────────────────────────────────────┤
+│  • ProductId: not null, not empty                                         │
+│  • Quantity: must be > 0                                                  │
+│  • Money: not negative, scale = 2                                         │
+│  • TaxRate: 0 <= rate <= 100                                              │
+└────────────────────────────────────────────────────────────────────────────┘
+
+
+================================================================================
+Generated: 2025-11-26
+Diagram Type: UML Class Diagram (ASCII)
+Use Case: Add to Cart
+Architecture: Hexagonal/Clean Architecture with DDD
+================================================================================

@@ -1,0 +1,606 @@
+================================================================================
+                    USE CASE: ADD TO CART - DETAILED FLOW
+                          Hexagonal Architecture
+================================================================================
+
+SEQUENCE DIAGRAM - Add Item to Cart
+────────────────────────────────────────────────────────────────────────────────
+
+    Client          Controller         Service           CartRepo         InvGateway
+      │                 │                 │                  │                 │
+      │                 │                 │                  │                 │
+  ┌───┴───┐         ┌───┴───┐         ┌───┴───┐          ┌───┴───┐       ┌───┴───┐
+  │Client │         │ Add   │         │ Add   │          │ Cart  │       │ Inv   │
+  │       │         │ To    │         │ Item  │          │ Repo  │       │ Gate  │
+  │       │         │ Cart  │         │ To    │          │ sitory│       │ way   │
+  │       │         │ Ctrl  │         │ Cart  │          │       │       │       │
+  └───┬───┘         └───┬───┘         │Service│          └───┬───┘       └───┬───┘
+      │                 │             └───┬───┘              │                 │
+      │                 │                 │                  │                 │
+      │                 │              Domain              Infrastructure      │
+      │                 │                 │                  │                 │
+      │  Presentation   │   Application   │                  │                 │
+      │                 │                 │                  │                 │
+      │                 │                 │                  │                 │
+  [1] POST /api/carts/add-item           │                  │                 │
+      │ {productId:"SKU-1", qty:2}        │                  │                 │
+      ├────────────────>│                 │                  │                 │
+      │                 │                 │                  │                 │
+      │            ┌────┴────┐            │                  │                 │
+      │            │ Extract │            │                  │                 │
+      │            │ userId  │            │                  │                 │
+      │            │ from    │            │                  │                 │
+      │            │ header  │            │                  │                 │
+      │            └────┬────┘            │                  │                 │
+      │                 │                 │                  │                 │
+      │            ┌────┴────┐            │                  │                 │
+      │            │ Create  │            │                  │                 │
+      │            │ Request │            │                  │                 │
+      │            │ DTO     │            │                  │                 │
+      │            └────┬────┘            │                  │                 │
+      │                 │                 │                  │                 │
+  [2] execute(request) │                 │                  │                 │
+      │                 ├────────────────>│                  │                 │
+      │                 │                 │                  │                 │
+      │                 │            ┌────┴────┐            │                 │
+      │                 │            │ Convert │            │                 │
+      │                 │            │ to      │            │                 │
+      │                 │            │ Value   │            │                 │
+      │                 │            │ Objects │            │                 │
+      │                 │            └────┬────┘            │                 │
+      │                 │                 │                 │                 │
+      │                 │                 │  ProductId.of("SKU-1")            │
+      │                 │                 │  Quantity.of(2)                   │
+      │                 │                 │  UserId.of("user123")             │
+      │                 │                 │                 │                 │
+  [3] findByUserId(userId)                │                 │                 │
+      │                 │                 ├────────────────>│                 │
+      │                 │                 │                 │                 │
+      │                 │                 │  ┌──────────────┴──────────────┐  │
+      │                 │                 │  │ Check Map for existing cart │  │
+      │                 │                 │  │ cartsByUser.get(userId)     │  │
+      │                 │                 │  └──────────────┬──────────────┘  │
+      │                 │                 │                 │                 │
+      │                 │                 │ Optional<Cart>  │                 │
+      │                 │                 │<────────────────┤                 │
+      │                 │                 │                 │                 │
+      │                 │            ┌────┴────┐            │                 │
+      │                 │            │ If not  │            │                 │
+      │                 │            │ found:  │            │                 │
+      │                 │            │ Create  │            │                 │
+      │                 │            │ new     │            │                 │
+      │                 │            │ Cart    │            │                 │
+      │                 │            └────┬────┘            │                 │
+      │                 │                 │                 │                 │
+      │                 │                 │                 │                 │
+  [4] fetch(productId) │                 │                 │                 │
+      │                 │                 ├─────────────────────────────────>│
+      │                 │                 │                 │                 │
+      │                 │                 │                 │  ┌──────────────┴───┐
+      │                 │                 │                 │  │ Query inventory  │
+      │                 │                 │                 │  │ Map for product  │
+      │                 │                 │                 │  └──────────────┬───┘
+      │                 │                 │                 │                 │
+      │                 │                 │ Optional<InventorySnapshot>      │
+      │                 │                 │<─────────────────────────────────┤
+      │                 │                 │                 │                 │
+      │                 │                 │ InventorySnapshot {              │
+      │                 │                 │   productId: "SKU-1"             │
+      │                 │                 │   availableQty: 10               │
+      │                 │                 │   unitPrice: $50.00              │
+      │                 │                 │   taxRate: 10%                   │
+      │                 │                 │ }                │                 │
+      │                 │                 │                 │                 │
+      │                 │                 │                 │                 │
+      │                 │          ╔══════╧═══════╗         │                 │
+      │                 │          ║              ║         │                 │
+      │                 │          ║    DOMAIN    ║         │                 │
+      │                 │          ║   BUSINESS   ║         │                 │
+      │                 │          ║    LOGIC     ║         │                 │
+      │                 │          ║              ║         │                 │
+      │                 │          ╚══════╤═══════╝         │                 │
+      │                 │                 │                 │                 │
+  [5] Cart.addItem(snapshot, quantity)   │                 │                 │
+      │                 │                 │                 │                 │
+      │                 │                 ├──> Cart         │                 │
+      │                 │                 │                 │                 │
+      │                 │                 │    ┌────────────────────────────┐ │
+      │                 │                 │    │ STEP 5a: Validate Inventory│ │
+      │                 │                 │    └────────────┬───────────────┘ │
+      │                 │                 │                 │                 │
+      │                 │                 │    snapshot.canFulfill(qty)?     │
+      │                 │                 │                 │                 │
+      │                 │                 │    if (availableQty < requested) │
+      │                 │                 │    {                             │
+      │                 │                 │      if (availableQty == 0)      │
+      │                 │                 │        throw OutOfStockException │
+      │                 │                 │      else                        │
+      │                 │                 │        throw InsufficientInv...  │
+      │                 │                 │    }                             │
+      │                 │                 │                 │                 │
+      │                 │                 │    ┌────────────┴───────────────┐ │
+      │                 │                 │    │ STEP 5b: Update or Create  │ │
+      │                 │                 │    └────────────┬───────────────┘ │
+      │                 │                 │                 │                 │
+      │                 │                 │    existing = items.get(productId)
+      │                 │                 │                 │                 │
+      │                 │                 │    if (existing != null) {       │
+      │                 │                 │      // Update existing item     │
+      │                 │                 │      existing.increaseQuantity() │
+      │                 │                 │                 │                 │
+      │                 │                 │      // Validate total           │
+      │                 │                 │      if (total > available)      │
+      │                 │                 │        throw InsufficientInv...  │
+      │                 │                 │    }                             │
+      │                 │                 │    else {                        │
+      │                 │                 │      // Create new CartItem      │
+      │                 │                 │      newItem = CartItem.create( │
+      │                 │                 │        productId,                │
+      │                 │                 │        quantity,                 │
+      │                 │                 │        unitPrice,                │
+      │                 │                 │        taxRate                   │
+      │                 │                 │      )                           │
+      │                 │                 │      items.put(productId, item)  │
+      │                 │                 │    }                             │
+      │                 │                 │                 │                 │
+      │                 │                 │    ┌────────────┴───────────────┐ │
+      │                 │                 │    │ STEP 5c: Calculate Prices  │ │
+      │                 │                 │    └────────────┬───────────────┘ │
+      │                 │                 │                 │                 │
+      │                 │                 │    For each CartItem:            │
+      │                 │                 │      subtotal = unitPrice × qty  │
+      │                 │                 │      tax = subtotal × taxRate    │
+      │                 │                 │      lineTotal = subtotal + tax  │
+      │                 │                 │                 │                 │
+      │                 │                 │    Cart Total = Σ(all lineTotals)
+      │                 │                 │                 │                 │
+      │                 │                 │    Example:                      │
+      │                 │                 │      Item 1: $50 × 2 = $100      │
+      │                 │                 │      Tax:    $100 × 10% = $10    │
+      │                 │                 │      Total:  $110                │
+      │                 │                 │                 │                 │
+      │                 │                 │    ┌────────────┴───────────────┐ │
+      │                 │                 │    │ STEP 5d: Domain Event      │ │
+      │                 │                 │    └────────────┬───────────────┘ │
+      │                 │                 │                 │                 │
+      │                 │                 │    registerEvent(                │
+      │                 │                 │      CartItemAddedEvent {        │
+      │                 │                 │        cartId: "cart-123"        │
+      │                 │                 │        productId: "SKU-1"        │
+      │                 │                 │        quantity: 2               │
+      │                 │                 │        occurredOn: timestamp     │
+      │                 │                 │      }                           │
+      │                 │                 │    )                             │
+      │                 │                 │                 │                 │
+      │                 │                 │<─── CartItem    │                 │
+      │                 │                 │                 │                 │
+      │                 │                 │                 │                 │
+  [6] save(cart)       │                 │                 │                 │
+      │                 │                 ├────────────────>│                 │
+      │                 │                 │                 │                 │
+      │                 │                 │                 │                 │
+      │                 │                 │  ┌──────────────┴──────────────┐  │
+      │                 │                 │  │ Persist to Maps:            │  │
+      │                 │                 │  │ cartsById.put(cartId, cart) │  │
+      │                 │                 │  │ cartsByUser.put(userId,cart)│  │
+      │                 │                 │  └──────────────┬──────────────┘  │
+      │                 │                 │                 │                 │
+      │                 │                 │    Cart         │                 │
+      │                 │                 │<────────────────┤                 │
+      │                 │                 │                 │                 │
+      │                 │            ┌────┴────┐            │                 │
+      │                 │            │  Map    │            │                 │
+      │                 │            │  Cart   │            │                 │
+      │                 │            │  to     │            │                 │
+      │                 │            │ Response│            │                 │
+      │                 │            └────┬────┘            │                 │
+      │                 │                 │                 │                 │
+      │                 │                 │ AddItemToCartResponse {          │
+      │                 │                 │   cartId: "cart-uuid"            │
+      │                 │                 │   userId: "user123"              │
+      │                 │                 │   itemCount: 3                   │
+      │                 │                 │   total: "$165.00"               │
+      │                 │                 │   items: [...]                   │
+      │                 │                 │ }                │                 │
+      │                 │                 │                 │                 │
+      │                 │  Result.ok(response)              │                 │
+      │                 │<────────────────┤                 │                 │
+      │                 │                 │                 │                 │
+      │            ┌────┴────┐            │                 │                 │
+      │            │  Map    │            │                 │                 │
+      │            │ Result  │            │                 │                 │
+      │            │   to    │            │                 │                 │
+      │            │  HTTP   │            │                 │                 │
+      │            └────┬────┘            │                 │                 │
+      │                 │                 │                 │                 │
+  [7] 200 OK + JSON    │                 │                 │                 │
+      │<────────────────┤                 │                 │                 │
+      │                 │                 │                 │                 │
+      │ {              │                 │                 │                 │
+      │   "success": true                │                 │                 │
+      │   "message": "Added to cart"     │                 │                 │
+      │   "cart": {...}                  │                 │                 │
+      │ }              │                 │                 │                 │
+      │                 │                 │                 │                 │
+  ┌───▼───┐         ┌───▼───┐         ┌───▼───┐          ┌───▼───┐       ┌───▼───┐
+  │Client │         │ Ctrl  │         │Service│          │ Repo  │       │Gateway│
+  └───────┘         └───────┘         └───────┘          └───────┘       └───────┘
+
+
+================================================================================
+                          ALTERNATIVE FLOWS (Error Cases)
+================================================================================
+
+ERROR CASE 1: Invalid Input
+────────────────────────────────────────────────────────────────────────────────
+Client → Controller : POST with invalid data (e.g., quantity = -1)
+Controller → Service : execute(request)
+Service → Service : ProductId.of() or Quantity.of() throws IllegalArgumentException
+Service → Controller : Result.fail("Invalid input: Quantity must be positive")
+Controller → Client : 400 Bad Request
+
+ERROR CASE 2: Product Not Found
+────────────────────────────────────────────────────────────────────────────────
+Client → Controller → Service → InventoryGateway : fetch(productId)
+InventoryGateway : Returns Optional.empty()
+Service → Controller : Result.fail("Product not found")
+Controller → Client : 400 Bad Request
+
+ERROR CASE 3: Out of Stock
+────────────────────────────────────────────────────────────────────────────────
+Client → Controller → Service → Cart : addItem(snapshot, quantity)
+Cart : snapshot.availableQuantity == 0
+Cart : throw OutOfStockException("Product SKU-1 is out of stock")
+Service : catch DomainException
+Service → Controller : Result.fail("Product SKU-1 is out of stock")
+Controller → Client : 400 Bad Request
+
+ERROR CASE 4: Insufficient Inventory
+────────────────────────────────────────────────────────────────────────────────
+Client → Controller → Service → Cart : addItem(snapshot, quantity)
+Cart : snapshot.availableQuantity < requestedQuantity
+Cart : throw InsufficientInventoryException("Only 5 available, requested 10")
+Service : catch DomainException
+Service → Controller : Result.fail("Only 5 available")
+Controller → Client : 400 Bad Request
+
+
+================================================================================
+                           BUSINESS RULES ENFORCED
+================================================================================
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│  RULE 1: Inventory Validation (in Domain Layer - Cart.addItem())          │
+├────────────────────────────────────────────────────────────────────────────┤
+│  • MUST check if product is in stock before adding                        │
+│  • IF availableQuantity == 0 THEN throw OutOfStockException               │
+│  • IF availableQuantity < requestedQuantity THEN                          │
+│      throw InsufficientInventoryException                                 │
+│  • Location: Cart.addItem() method                                        │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│  RULE 2: Quantity Update Validation (in Domain Layer)                     │
+├────────────────────────────────────────────────────────────────────────────┤
+│  • IF item already exists in cart AND increasing quantity THEN            │
+│      MUST check: (existingQty + newQty) <= availableQuantity              │
+│  • IF validation fails THEN throw InsufficientInventoryException          │
+│  • Location: Cart.addItem() method                                        │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│  RULE 3: Price Snapshot (in Domain Layer - CartItem)                      │
+├────────────────────────────────────────────────────────────────────────────┤
+│  • Unit price is captured as snapshot at time of adding to cart           │
+│  • Tax rate is captured as snapshot at time of adding to cart             │
+│  • Prices remain constant even if product price changes later             │
+│  • Location: CartItem.create() captures snapshot from InventorySnapshot   │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│  RULE 4: Tax Calculation (in Domain Layer - CartItem)                     │
+├────────────────────────────────────────────────────────────────────────────┤
+│  • Subtotal = unitPrice × quantity                                         │
+│  • Tax Amount = subtotal × taxRate                                         │
+│  • Line Total = subtotal + taxAmount                                       │
+│  • Cart Total = Sum of all line totals                                     │
+│  • Location: CartItem.lineSubtotal(), lineTax(), lineTotal()              │
+│              Cart.total(), subtotal(), totalTax()                          │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│  RULE 5: Value Object Validation (in Domain Layer)                        │
+├────────────────────────────────────────────────────────────────────────────┤
+│  • ProductId: MUST NOT be null or empty                                    │
+│  • Quantity: MUST be > 0                                                   │
+│  • UserId: MUST NOT be null or empty                                       │
+│  • Money: MUST NOT be negative                                             │
+│  • Validation happens in Value Object constructors                         │
+│  • Throws IllegalArgumentException if invalid                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│  RULE 6: Domain Events (in Domain Layer)                                  │
+├────────────────────────────────────────────────────────────────────────────┤
+│  • CartItemAddedEvent MUST be generated when item added successfully       │
+│  • Event contains: cartId, productId, quantity, timestamp                 │
+│  • Events stored in Cart aggregate for later publishing                    │
+│  • Location: Cart.addItem() calls registerEvent()                         │
+└────────────────────────────────────────────────────────────────────────────┘
+
+
+================================================================================
+                            DATA TRANSFORMATIONS
+================================================================================
+
+Step 1: HTTP Request → DTO
+────────────────────────────────────────────────────────────────────────────────
+INPUT (HTTP JSON):
+{
+  "productId": "SKU-1",
+  "quantity": 2
+}
+HEADER: X-User-Id: "user123"
+
+↓ Controller extracts and creates
+
+OUTPUT (DTO):
+AddItemRequest {
+  productId: "SKU-1",
+  quantity: 2
+}
+userId: "user123"
+
+
+Step 2: DTO → Use Case Request
+────────────────────────────────────────────────────────────────────────────────
+INPUT (DTO):
+AddItemRequest { productId: "SKU-1", quantity: 2 }
+userId: "user123"
+
+↓ Controller creates
+
+OUTPUT (Use Case Request):
+AddItemToCartRequest {
+  userId: "user123",
+  productId: "SKU-1",
+  quantity: "2"  // String for flexibility
+}
+
+
+Step 3: Use Case Request → Domain Value Objects
+────────────────────────────────────────────────────────────────────────────────
+INPUT (Use Case Request):
+AddItemToCartRequest {
+  userId: "user123",
+  productId: "SKU-1",
+  quantity: "2"
+}
+
+↓ Service converts with validation
+
+OUTPUT (Domain Value Objects):
+UserId { value: "user123" }
+ProductId { value: "SKU-1" }
+Quantity { value: 2 }  // int, validated > 0
+
+
+Step 4: Domain → Use Case Response
+────────────────────────────────────────────────────────────────────────────────
+INPUT (Domain):
+Cart {
+  id: CartId("cart-uuid-123"),
+  userId: UserId("user123"),
+  items: {
+    "SKU-1" → CartItem {
+      productId: ProductId("SKU-1"),
+      quantity: Quantity(2),
+      unitPrice: Money(50.00),
+      taxRate: TaxRate(10%)
+    }
+  }
+}
+
+↓ Service maps
+
+OUTPUT (Use Case Response):
+AddItemToCartResponse {
+  cartId: "cart-uuid-123",
+  userId: "user123",
+  itemCount: 1,
+  total: "110.00",
+  items: [
+    CartItemDTO {
+      productId: "SKU-1",
+      quantity: 2,
+      unitPrice: "50.00",
+      lineTotal: "110.00"
+    }
+  ]
+}
+
+
+Step 5: Use Case Response → HTTP Response
+────────────────────────────────────────────────────────────────────────────────
+INPUT (Use Case Response):
+Result.ok(AddItemToCartResponse {...})
+
+↓ Controller maps to HTTP
+
+OUTPUT (HTTP JSON):
+200 OK
+{
+  "success": true,
+  "message": "Đã thêm vào giỏ hàng",
+  "cart": {
+    "cartId": "cart-uuid-123",
+    "itemCount": 1,
+    "total": "110.00"
+  },
+  "items": [
+    {
+      "productId": "SKU-1",
+      "quantity": 2,
+      "unitPrice": "50.00",
+      "lineTotal": "110.00"
+    }
+  ]
+}
+
+
+================================================================================
+                        LAYER RESPONSIBILITIES
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  PRESENTATION LAYER (AddToCartController)                                  │
+├─────────────────────────────────────────────────────────────────────────────┤
+│  ✓ Receive HTTP requests                                                   │
+│  ✓ Extract data from request body and headers                              │
+│  ✓ Convert HTTP request to Use Case request DTO                            │
+│  ✓ Call Use Case (AddItemToCartUseCase)                                    │
+│  ✓ Convert Result to HTTP response (status code + JSON)                    │
+│  ✓ Handle HTTP concerns (CORS, authentication, etc.)                       │
+│  ✗ NO business logic                                                        │
+│  ✗ NO direct access to domain entities                                     │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  APPLICATION LAYER (AddItemToCartService)                                  │
+├─────────────────────────────────────────────────────────────────────────────┤
+│  ✓ Orchestrate use case flow                                               │
+│  ✓ Convert DTOs to domain Value Objects                                    │
+│  ✓ Load/create domain aggregates via repositories                          │
+│  ✓ Fetch external data via gateways                                        │
+│  ✓ Call domain methods (Cart.addItem())                                    │
+│  ✓ Persist aggregates via repositories                                     │
+│  ✓ Convert domain entities to response DTOs                                │
+│  ✓ Handle exceptions and convert to Result                                 │
+│  ✓ Define transaction boundaries                                           │
+│  ✗ NO business rules (delegated to domain)                                 │
+│  ✗ NO implementation of repositories (just uses interfaces)                │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  DOMAIN LAYER (Cart, CartItem, Value Objects)                              │
+├─────────────────────────────────────────────────────────────────────────────┤
+│  ✓ ALL BUSINESS LOGIC AND RULES                                            │
+│  ✓ Validate inventory availability                                         │
+│  ✓ Enforce business constraints                                            │
+│  ✓ Calculate prices with tax                                               │
+│  ✓ Manage aggregate consistency                                            │
+│  ✓ Generate domain events                                                  │
+│  ✓ Value Objects self-validate (ProductId, Quantity, etc.)                 │
+│  ✓ Throw domain exceptions when rules violated                             │
+│  ✗ NO knowledge of HTTP, JSON, databases                                   │
+│  ✗ NO dependencies on outer layers                                         │
+│  ✗ Pure Java - framework independent                                       │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  INFRASTRUCTURE LAYER (InMemoryCartRepository, InMemoryInventoryGateway)   │
+├─────────────────────────────────────────────────────────────────────────────┤
+│  ✓ Implement repository interfaces (data access)                           │
+│  ✓ Implement gateway interfaces (external services)                        │
+│  ✓ Handle persistence details (Map, JPA, MongoDB, etc.)                    │
+│  ✓ Handle external API calls                                               │
+│  ✓ Framework-specific code (Spring, Hibernate, etc.)                       │
+│  ✗ NO business logic                                                        │
+│  ✗ ONLY accessed via interfaces (Application Ports)                        │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+
+================================================================================
+                           KEY DESIGN PATTERNS
+================================================================================
+
+1. HEXAGONAL ARCHITECTURE (Ports & Adapters)
+   ┌─────────────────────────────────────────────────────────────────┐
+   │  • Ports: Interfaces in Application layer                      │
+   │    - Input Ports: AddItemToCartUseCase                         │
+   │    - Output Ports: CartRepository, InventoryGateway            │
+   │  • Adapters: Implementations in Presentation/Infrastructure    │
+   │    - Input Adapter: AddToCartController                        │
+   │    - Output Adapters: InMemoryCartRepository, etc.             │
+   └─────────────────────────────────────────────────────────────────┘
+
+2. AGGREGATE PATTERN
+   ┌─────────────────────────────────────────────────────────────────┐
+   │  • Cart is Aggregate Root                                       │
+   │  • CartItem is entity inside aggregate                          │
+   │  • All modifications go through Cart                            │
+   │  • Consistency boundary enforced                                │
+   └─────────────────────────────────────────────────────────────────┘
+
+3. VALUE OBJECT PATTERN
+   ┌─────────────────────────────────────────────────────────────────┐
+   │  • ProductId, Quantity, Money, UserId are Value Objects         │
+   │  • Immutable                                                    │
+   │  • Self-validating                                              │
+   │  • Equality by value, not identity                              │
+   └─────────────────────────────────────────────────────────────────┘
+
+4. REPOSITORY PATTERN
+   ┌─────────────────────────────────────────────────────────────────┐
+   │  • CartRepository interface abstracts data access               │
+   │  • Domain doesn't know about persistence                        │
+   │  • Easy to swap implementations                                 │
+   └─────────────────────────────────────────────────────────────────┘
+
+5. RESULT PATTERN
+   ┌─────────────────────────────────────────────────────────────────┐
+   │  • Result<T> for functional error handling                      │
+   │  • Avoid exceptions for control flow                            │
+   │  • Explicit success/failure                                     │
+   └─────────────────────────────────────────────────────────────────┘
+
+6. DOMAIN EVENTS PATTERN
+   ┌─────────────────────────────────────────────────────────────────┐
+   │  • CartItemAddedEvent generated by Cart                         │
+   │  • Decouples side effects from main logic                       │
+   │  • Enables eventual consistency                                 │
+   └─────────────────────────────────────────────────────────────────┘
+
+
+================================================================================
+                              EXAMPLE EXECUTION
+================================================================================
+
+SUCCESSFUL CASE:
+────────────────────────────────────────────────────────────────────────────────
+Request:  POST /api/carts/add-item
+          Header: X-User-Id: user123
+          Body: {"productId": "SKU-1", "quantity": 2}
+
+Process:  1. Controller extracts userId="user123"
+          2. Service converts to ProductId("SKU-1"), Quantity(2), UserId("user123")
+          3. Repository: Cart not found → Create new Cart
+          4. Gateway: Fetch inventory → {available: 10, price: 50.00, tax: 10%}
+          5. Cart.addItem():
+             - Check: 2 <= 10? ✓ Yes
+             - Create CartItem(SKU-1, qty:2, price:50.00, tax:10%)
+             - Calculate: subtotal=$100, tax=$10, total=$110
+             - Generate CartItemAddedEvent
+          6. Repository: Save Cart
+          7. Map to Response
+          
+Response: 200 OK
+          {
+            "success": true,
+            "message": "Đã thêm vào giỏ hàng",
+            "cart": {
+              "cartId": "cart-uuid",
+              "itemCount": 1,
+              "total": "110.00"
+            },
+            "items": [
+              {"productId": "SKU-1", "quantity": 2, "lineTotal": "110.00"}
+            ]
+          }
+
+
+================================================================================
+Generated: 2025-11-26
+Use Case: Add to Cart
+Architecture: Hexagonal/Clean Architecture
+================================================================================
